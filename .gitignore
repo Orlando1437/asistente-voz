@@ -1,0 +1,30 @@
+# Entorno y secretos
+.venv/
+venv/
+.env
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Modelos descargados y audios de las evals (se regeneran)
+modelos/
+evals/audios/
+
+# Front
+node_modules/
+dist/
+
+# Editores / sistema
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Skills de diseño instaladas para Claude (impeccable, emil): herramientas locales, no son parte del proyecto
+front/.claude/
+front/skills-lock.json

@@ -1,0 +1,63 @@
+# Asistente por voz local. Puertos elegidos con la skill puertos-docker y atados a 127.0.0.1 (no hay autenticación).
+#   docker compose up -d --build                                                   -> CPU
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build   -> GPU NVIDIA
+#   front :5172 · api :8008 · db :5437
+# Ollama no va aquí: se reutiliza el de rag-api-ollama (rag-ollama, :11435, con qwen3:8b). Las herramientas
+# consultan pronostico-ventas (:8007) y asistente-datos-ia (:8035) a través de host.docker.internal.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: voz-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:?Falta DB_USER en .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+      POSTGRES_DB: ${DB_NAME:-voz}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5437}:5432"
+    volumes:
+      - voz-datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME:-voz}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./service
+      args:
+        WHISPER_MODELO: ${WHISPER_MODELO:-small}
+        PIPER_VOZ: ${PIPER_VOZ:-es_MX-claude-high}
+    container_name: voz-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME:-voz}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11435}
+      OLLAMA_MODELO: ${OLLAMA_MODELO:-qwen3:8b}
+      PRONOSTICO_URL: ${PRONOSTICO_URL:-http://host.docker.internal:8007}
+      DATOS_URL: ${DATOS_URL:-http://host.docker.internal:8035}
+      WHISPER_DISPOSITIVO: ${WHISPER_DISPOSITIVO:-auto}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5172}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8008}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  front:
+    build:
+      context: ./front
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8008}
+    container_name: voz-front
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONT_PORT:-5172}:80"
+    depends_on:
+      - api
+
+volumes:
+  voz-datos:
